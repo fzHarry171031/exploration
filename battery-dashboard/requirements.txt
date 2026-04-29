@@ -1,3 +1,15 @@
 cantools>=39.0.0
 python-can>=4.3.0
 websockets>=12.0
+
+
+# Run with: python can_server.py --interface pcan_gateway --channel 5004 <or UDP port related to PCAN gateway?
+
+# Raspberry Pi 5 setup (no CAN hat needed — uses PCAN-Ethernet Gateway DR over UDP):
+       6 +#   python3 -m venv venv
+       7 +#   source venv/bin/activate
+       8 +#   pip install -r requirements.txt
+       9 +#   ./venv/bin/python can_server.py --bus BMS:pcan_gateway:50000
+      10 +#
+      11 +# In the gateway web UI (192.168.30.XX, admin/admin):
+      12 +#   Update the UDP routing rule destination IP to the Pi's IP address.
