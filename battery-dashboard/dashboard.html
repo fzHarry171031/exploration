@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Battery Management Dashboard — FZ 2026 PDA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:       #000000;
+  --surface:  #080808;
+  --surface2: #111111;
+  --border:   #2a2a2a;
+  --accent:   #aeea00;
+  --green:    #aeea00;
+  --yellow:   #ffc107;
+  --orange:   #ff9800;
+  --red:      #f44336;
+  --blue:     #ffffff;
+  --text:     #f0f0f0;
+  --text2:    #aeea00;
+  --text3:    #808080;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Helvetica Neue', Lexend, system-ui, sans-serif;
+  font-size: 14px;
+  min-height: 100vh;
+}
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.header-left { display: flex; align-items: center; gap: 12px; }
+.logo { font-size: 17px; font-weight: 700; letter-spacing: -0.5px; color: var(--accent); }
+.logo span { color: var(--text2); font-weight: 400; font-size: 13px; margin-left: 6px; }
+.badge { font-size: 10px; padding: 2px 8px; border-radius: 4px; font-weight: 700; letter-spacing: 0.8px; }
+.badge-charging    { background: #0d3320; color: var(--green); }
+.badge-discharging { background: #0d1e3a; color: var(--accent); }
+.badge-idle        { background: #1a1a2a; color: #666; }
+.header-right { display: flex; align-items: center; gap: 16px; }
+.conn-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); }
+.dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 2s infinite; }
+.dot.sim  { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+.ts { font-size: 12px; color: var(--text3); font-variant-numeric: tabular-nums; }
+
+/* ── Grid ── */
+main {
+  padding: 10px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 9px;
+}
+
+/* ── Cards ── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 13px;
+  position: relative;
+  overflow: hidden;
+}
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--border);
+}
+.card.t-accent  ::before, .card.t-accent  { --t: var(--accent); }
+.card.t-green   { border-top: 2px solid var(--green); }
+.card.t-yellow  { border-top: 2px solid var(--yellow); }
+.card.t-red     { border-top: 2px solid var(--red); }
+.card.t-blue    { border-top: 2px solid var(--blue); }
+.card.t-accent  { border-top: 2px solid var(--accent); }
+
+.card-title {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 9px;
+}
+
+/* ── Gauge ── */
+.gauge-card { display: flex; flex-direction: column; align-items: center; }
+.gauge-wrap { position: relative; width: 124px; height: 124px; }
+.gauge-wrap svg { width: 124px; height: 124px; }
+.gauge-center {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.gauge-val  { font-size: 26px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; }
+.gauge-unit { font-size: 11px; color: var(--text2); margin-top: 1px; }
+.gauge-lbl  { font-size: 11px; color: var(--text2); margin-top: 5px; text-align: center; }
+.gauge-sub  { font-size: 9.5px; color: var(--text3); text-align: center; margin-top: 2px; }
+
+/* ── Metric ── */
+.metric-card { display: flex; flex-direction: column; justify-content: space-between; }
+.metric-val  { font-size: 34px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; margin-top: 4px; }
+.metric-unit { font-size: 14px; color: var(--text2); font-weight: 400; margin-left: 3px; }
+.metric-sub  { font-size: 11px; color: var(--text3); margin-top: 6px; }
+
+/* ── Min/Mean/Max ── */
+.mmm-row { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 8px; }
+.mmm-col { display: flex; flex-direction: column; }
+.mmm-col.center { align-items: center; }
+.mmm-col.right  { align-items: flex-end; }
+.mmm-lbl { font-size: 9px; color: var(--text3); font-weight: 700; letter-spacing: .8px; margin-bottom: 2px; }
+.mmm-val { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mmm-big { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mmm-bar-wrap {
+  height: 8px; background: var(--surface2);
+  border-radius: 4px; border: 1px solid var(--border);
+  position: relative; margin-bottom: 6px;
+}
+.mmm-bar-fill {
+  position: absolute; top: 0; bottom: 0;
+  border-radius: 4px;
+  transition: left .3s, right .3s, background .5s;
+}
+.mmm-footer { display: flex; justify-content: space-between; font-size: 10px; color: var(--text3); }
+.mmm-footer span { color: var(--text2); font-weight: 600; }
+
+/* ── Power bars ── */
+.pwr-block { margin-bottom: 8px; }
+.pwr-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.pwr-label { font-size: 10px; font-weight: 700; letter-spacing: .5px; }
+.pwr-val   { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pwr-bar   { height: 13px; background: var(--surface2); border-radius: 4px; border: 1px solid var(--border); overflow: hidden; }
+.pwr-fill  { height: 100%; border-radius: 4px; transition: width .4s; }
+.pwr-fill.chg { background: linear-gradient(90deg, #00e676, #00a040); }
+.pwr-fill.dsg { background: linear-gradient(90deg, #2196f3, #0044aa); }
+.pwr-divider { border-top: 1px solid var(--border); margin: 8px 0; padding-top: 8px; }
+.pwr-detail  { display: flex; justify-content: space-between; font-size: 10.5px; margin-bottom: 3px; }
+.pwr-detail .k { color: var(--text2); }
+.pwr-detail .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ── Safety rows ── */
+.safety-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px; background: var(--surface2);
+  border-radius: 6px; border: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+.safety-row:last-child { margin-bottom: 0; }
+.safety-lbl { font-size: 10.5px; color: var(--text2); }
+.safety-val { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ── Detail table ── */
+.detail-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 0; border-bottom: 1px solid var(--border);
+}
+.detail-row:last-child { border-bottom: none; }
+.detail-k { font-size: 10.5px; color: var(--text2); }
+.detail-v { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ── Section label ── */
+.section-label {
+  grid-column: span 5;
+  font-size: 9px; font-weight: 700; letter-spacing: 1.5px;
+  text-transform: uppercase; color: var(--text3);
+  display: flex; align-items: center; gap: 8px;
+  padding: 2px 0;
+}
+.section-label::after { content:''; flex:1; height:1px; background: var(--border); }
+
+/* ── Charts ── */
+.chart-card { display: flex; flex-direction: column; }
+.chart-card.c3 { grid-column: span 3; }
+.chart-card.c2 { grid-column: span 2; }
+.chart-wrap { position: relative; flex: 1; min-height: 120px; }
+.chart-wrap canvas { position: absolute; inset: 0; }
+
+/* ── Span ── */
+.c2 { grid-column: span 2; }
+.c3 { grid-column: span 3; }
+.c4 { grid-column: span 4; }
+.c5 { grid-column: span 5; }
+
+/* ── Cell voltage map ── */
+.cell-map {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+.cm-cell {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 4px 8px;
+  text-align: center;
+  line-height: 1.3;
+  transition: background .25s, border-color .25s;
+  cursor: default;
+}
+.cm-cell:hover { filter: brightness(1.25); }
+.cm-cell .cc-idx { font-size: 8px; color: var(--text3); display: block; margin-bottom: 4px; }
+.cm-cell .cc-val { font-size: 16px; font-weight: 700; display: block; font-variant-numeric: tabular-nums; }
+.cm-cell .cc-unit { font-size: 8px; color: var(--text3); display: block; margin-top: 2px; }
+.cm-cell.cc-min { outline: 2px solid #2196f3; outline-offset: -1px; }
+.cm-cell.cc-max { outline: 2px solid #ff9800; outline-offset: -1px; }
+
+@media (max-width: 1300px) {
+  main { grid-template-columns: repeat(3, 1fr); }
+  .c5, .c4 { grid-column: span 3; }
+  .section-label { grid-column: span 3; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="logo" style="display:flex;align-items:center;gap:10px">
+      <svg height="28" viewBox="0 0 1000 241" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:auto;flex-shrink:0">
+        <path d="M316.971 189.137V139.823H367.975V117.29H316.971V92.2055H370.455V69.6108H293.204V189.137H316.971Z" fill="white"/>
+        <path d="M409.441 189.137V69.6108H386.13V189.137H409.441Z" fill="white"/>
+        <path d="M511.182 152.004C511.182 152.004 511.511 148.794 511.511 144.929C511.511 118.73 494.206 99.0849 468.736 99.0849C443.266 99.0849 425.506 118.73 425.506 144.929C425.506 172.043 443.4 191.247 468.866 191.247C478.044 191.462 487.032 188.619 494.42 183.165C501.807 177.712 507.176 169.957 509.681 161.119H486.179C484.652 164.172 482.26 166.707 479.302 168.407C476.344 170.108 472.95 170.898 469.546 170.679C465.635 170.93 461.739 170.001 458.361 168.013C454.983 166.025 452.278 163.069 450.596 159.527C449.478 157.172 448.838 154.618 448.712 152.014L511.182 152.004ZM468.541 118.206C473.31 117.965 477.991 119.552 481.631 122.645C485.27 125.738 487.595 130.103 488.131 134.851H448.95C449.517 130.111 451.849 125.76 455.48 122.664C459.111 119.569 463.775 117.957 468.541 118.151V118.206Z" fill="white"/>
+        <path d="M607.503 152.004C607.503 152.004 607.832 148.794 607.832 144.929C607.832 118.73 590.592 99.0849 565.057 99.0849C539.522 99.0849 521.827 118.73 521.827 144.929C521.827 172.043 539.783 191.247 565.252 191.247C574.423 191.459 583.404 188.613 590.782 183.157C598.16 177.7 603.515 169.944 606.006 161.108H582.503C580.98 164.153 578.595 166.683 575.646 168.383C572.697 170.083 569.314 170.878 565.918 170.668C563.315 170.846 560.702 170.501 558.235 169.654C555.767 168.806 553.494 167.473 551.548 165.733C549.6 163.991 548.018 161.877 546.896 159.516C545.773 157.155 545.133 154.594 545.011 151.982L607.503 152.004ZM564.927 118.206C569.7 117.946 574.391 119.527 578.035 122.623C581.679 125.719 583.999 130.096 584.517 134.851H545.337C545.919 130.082 548.282 125.71 551.952 122.613C555.622 119.515 560.327 117.921 565.122 118.151L564.927 118.206Z" fill="white"/>
+        <path d="M650.017 119.776H662.672V100.919H650.017V79.0411H626.703V100.919H615.016V119.776H626.703V189.138H650.017V119.776Z" fill="white"/>
+        <path d="M744.899 120.63V100.981H673.068V121.745H715.318L672.218 169.489V189.138H745.423V168.439H701.604L744.899 120.63Z" fill="white"/>
+        <path d="M840.049 152.004V144.929C840.049 118.73 822.743 99.0849 797.274 99.0849C771.804 99.0849 754.043 118.73 754.043 144.929C754.043 172.043 771.938 191.247 797.404 191.247C806.581 191.46 815.569 188.617 822.956 183.164C830.344 177.711 835.712 169.956 838.219 161.119H814.716C813.189 164.172 810.798 166.707 807.84 168.407C804.881 170.108 801.488 170.898 798.084 170.679C794.173 170.93 790.277 170.001 786.899 168.013C783.521 166.025 780.816 163.069 779.133 159.527C778.016 157.172 777.376 154.618 777.249 152.014L840.049 152.004ZM797.404 118.206C802.173 117.964 806.854 119.551 810.495 122.644C814.135 125.737 816.459 130.103 816.994 134.851H777.813C778.38 130.111 780.712 125.76 784.343 122.664C787.974 119.569 792.638 117.957 797.404 118.151V118.206Z" fill="white"/>
+        <path d="M904.695 100.261H901.954C897.161 99.8591 892.349 100.79 888.05 102.952C883.752 105.113 880.134 108.421 877.595 112.51V101.05H856.045V189.254H879.424V145.468C879.424 129.355 886.479 122.414 900.125 122.414C901.661 122.449 903.191 122.625 904.695 122.939V100.261Z" fill="white"/>
+        <path d="M953.544 191.298C962.634 191.423 971.556 188.839 979.175 183.875C986.794 178.912 992.765 171.792 996.33 163.423C999.895 155.053 1000.89 145.812 999.194 136.874C997.496 127.936 993.18 119.705 986.795 113.229C980.41 106.752 972.244 102.323 963.337 100.504C954.429 98.6845 945.182 99.5578 936.772 103.013C928.362 106.467 921.169 112.347 916.107 119.905C911.046 127.462 908.344 136.356 908.347 145.454C908.131 151.48 909.147 157.488 911.334 163.107C913.521 168.727 916.832 173.84 921.065 178.133C925.297 182.426 930.361 185.808 935.946 188.072C941.531 190.336 947.52 191.433 953.544 191.298ZM931.669 145.468C931.669 129.619 941.204 120.384 953.544 120.384C965.885 120.384 975.42 129.619 975.42 145.468C975.42 161.318 965.885 170.552 953.544 170.552C941.204 170.552 931.669 160.858 931.669 145.074V145.468Z" fill="white"/>
+        <path d="M45.2335 74.3301H181.458V102.794H127.276V130.419H159.897V158.883H127.276V211.497C159.865 206.623 187.081 185.212 200.188 156.017L201.179 153.809L226.026 167.77L225.151 169.634C205.344 211.812 162.627 241 113.113 241C63.4245 241 20.5811 211.602 0.864173 169.181L0 167.321L24.8585 153.357L25.8456 155.579C38.8625 184.998 66.2014 206.601 98.9424 211.497V102.794H45.2335V74.3301Z" fill="white"/>
+        <path fill-rule="evenodd" clip-rule="evenodd" d="M114.509 0C97.7603 0 84.1867 13.6422 84.1867 30.4688C84.1867 47.2953 97.7639 60.9375 114.509 60.9375C131.253 60.9375 144.834 47.2953 144.834 30.4688C144.834 13.6422 131.257 0 114.509 0ZM114.511 40.6803C120.146 40.6803 124.714 36.1084 124.714 30.4687C124.714 24.829 120.146 20.2572 114.511 20.2572C108.875 20.2572 104.307 24.829 104.307 30.4687C104.307 36.1084 108.875 40.6803 114.511 40.6803Z" fill="white"/>
+      </svg>
+      <span style="color:var(--text3);font-weight:400;font-size:13px;letter-spacing:0">Leviathan Dashboard</span>
+    </div>
+    <span class="badge badge-idle" id="mode-badge">IDLE</span>
+  </div>
+  <div class="header-right">
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:1px">
+      <span style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text3)">BMSM Firmware</span>
+      <span style="font-size:12px;font-weight:700;color:var(--text2);font-variant-numeric:tabular-nums">
+        <span id="fw-version">---</span>
+        <span id="fw-hash" style="color:var(--text3);margin-left:8px;font-family:'Courier New',monospace;font-size:11px">---</span>
+      </span>
+    </div>
+    <a href="can_monitor.html" style="font-size:12px;color:var(--text2);text-decoration:none;padding:4px 10px;border:1px solid var(--border);border-radius:4px;">CAN Monitor</a>
+    <div class="conn-status">
+      <div class="dot" id="conn-dot"></div>
+      <span id="conn-text">Connecting…</span>
+    </div>
+    <span class="ts" id="ts">--:--:--</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- ══════════════════ BATTERY STATE ══════════════════ -->
+  <div class="section-label">Battery State</div>
+
+  <!-- SOC Gauge -->
+  <div class="card gauge-card">
+    <div class="card-title">State of Charge</div>
+    <div class="gauge-wrap">
+      <svg viewBox="0 0 124 124">
+        <!-- background arc: 270° (75% of circumference 339.3) = 254.5, gap = 84.8 -->
+        <circle cx="62" cy="62" r="54" fill="none"
+          stroke="#162d52" stroke-width="10"
+          stroke-dasharray="254.5 84.8" stroke-linecap="round"
+          transform="rotate(135 62 62)"/>
+        <circle id="soc-arc" cx="62" cy="62" r="54" fill="none"
+          stroke="#00e676" stroke-width="10"
+          stroke-dasharray="0 339.3" stroke-linecap="round"
+          transform="rotate(135 62 62)" style="transition:stroke-dasharray .4s, stroke .4s"/>
+      </svg>
+      <div class="gauge-center">
+        <div class="gauge-val" id="soc-val">--</div>
+        <div class="gauge-unit">%</div>
+      </div>
+    </div>
+    <div class="gauge-lbl">SOC</div>
+    <div class="gauge-sub" id="soc-range">Min: -- / Max: --</div>
+  </div>
+
+  <!-- SOH Gauge -->
+  <div class="card gauge-card">
+    <div class="card-title">State of Health</div>
+    <div class="gauge-wrap">
+      <svg viewBox="0 0 124 124">
+        <circle cx="62" cy="62" r="54" fill="none"
+          stroke="#162d52" stroke-width="10"
+          stroke-dasharray="254.5 84.8" stroke-linecap="round"
+          transform="rotate(135 62 62)"/>
+        <circle id="soh-arc" cx="62" cy="62" r="54" fill="none"
+          stroke="#00e676" stroke-width="10"
+          stroke-dasharray="0 339.3" stroke-linecap="round"
+          transform="rotate(135 62 62)" style="transition:stroke-dasharray .4s, stroke .4s"/>
+      </svg>
+      <div class="gauge-center">
+        <div class="gauge-val" id="soh-val">--</div>
+        <div class="gauge-unit">%</div>
+      </div>
+    </div>
+    <div class="gauge-lbl">SOH</div>
+    <div class="gauge-sub">Battery health estimate</div>
+  </div>
+
+  <!-- Pack Voltage -->
+  <div class="card metric-card t-accent">
+    <div class="card-title">Pack Voltage</div>
+    <div>
+      <span class="metric-val" id="pack-v">---</span>
+      <span class="metric-unit">V</span>
+    </div>
+    <div class="metric-sub">
+      Bus: <span id="bus-v" style="color:var(--text2)">---</span> V
+      &nbsp;|&nbsp; Target: <span id="target-v" style="color:var(--text2)">---</span> V
+    </div>
+  </div>
+
+  <!-- Pack Current -->
+  <div class="card metric-card">
+    <div class="card-title">Pack Current</div>
+    <div>
+      <span class="metric-val" id="pack-i">---</span>
+      <span class="metric-unit">A</span>
+    </div>
+    <div class="metric-sub" id="i-dir">---</div>
+  </div>
+
+  <!-- Pack Power -->
+  <div class="card metric-card">
+    <div class="card-title">Pack Power</div>
+    <div>
+      <span class="metric-val" id="pack-p">---</span>
+      <span class="metric-unit">kW</span>
+    </div>
+    <div class="metric-sub" id="p-dir">Calculated V × I</div>
+  </div>
+
+  <!-- ══════════════════ CELL STATISTICS ══════════════════ -->
+  <div class="section-label">Cell Statistics</div>
+
+  <!-- Cell Voltages -->
+  <div class="card">
+    <div class="card-title">Cell Voltages</div>
+    <div class="mmm-row">
+      <div class="mmm-col">
+        <div class="mmm-lbl">MIN</div>
+        <div class="mmm-val" id="cv-min">---</div>
+      </div>
+      <div class="mmm-col center">
+        <div class="mmm-lbl">MEAN</div>
+        <div class="mmm-big" id="cv-mean">---</div>
+      </div>
+      <div class="mmm-col right">
+        <div class="mmm-lbl">MAX</div>
+        <div class="mmm-val" id="cv-max">---</div>
+      </div>
+    </div>
+    <div class="mmm-bar-wrap">
+      <div class="mmm-bar-fill" id="cv-bar" style="background:var(--accent);left:20%;right:20%"></div>
+    </div>
+    <div class="mmm-footer">
+      <span>Δ: <span id="cv-delta">---</span> mV</span>
+      <span>Total: <span id="cv-tot">---</span> V</span>
+    </div>
+  </div>
+
+  <!-- Cell Temperatures -->
+  <div class="card">
+    <div class="card-title">Cell Temperatures</div>
+    <div class="mmm-row">
+      <div class="mmm-col">
+        <div class="mmm-lbl">MIN</div>
+        <div class="mmm-val" id="ct-min">---</div>
+      </div>
+      <div class="mmm-col center">
+        <div class="mmm-lbl">MEAN</div>
+        <div class="mmm-big" id="ct-mean">---</div>
+      </div>
+      <div class="mmm-col right">
+        <div class="mmm-lbl">MAX</div>
+        <div class="mmm-val" id="ct-max">---</div>
+      </div>
+    </div>
+    <div class="mmm-bar-wrap">
+      <div class="mmm-bar-fill" id="ct-bar" style="background:var(--green);left:20%;right:20%"></div>
+    </div>
+    <div class="mmm-footer">
+      <span>Δ: <span id="ct-delta">---</span></span>
+      <span>Ambient: <span id="ambient">---</span></span>
+    </div>
+  </div>
+
+  <!-- Power Limits -->
+  <div class="card">
+    <div class="card-title">Power Limits</div>
+    <div class="pwr-block">
+      <div class="pwr-header">
+        <span class="pwr-label" style="color:var(--green)">↑ CHARGE</span>
+        <span class="pwr-val" id="p-chg">--- kW</span>
+      </div>
+      <div class="pwr-bar">
+        <div class="pwr-fill chg" id="p-chg-bar" style="width:0%"></div>
+      </div>
+    </div>
+    <div class="pwr-block">
+      <div class="pwr-header">
+        <span class="pwr-label" style="color:var(--blue)">↓ DISCHARGE</span>
+        <span class="pwr-val" id="p-dsg">--- kW</span>
+      </div>
+      <div class="pwr-bar">
+        <div class="pwr-fill dsg" id="p-dsg-bar" style="width:0%"></div>
+      </div>
+    </div>
+    <div class="pwr-divider">
+      <div class="pwr-detail">
+        <span class="k">Max chg current</span>
+        <span class="v" id="i-chg">--- A</span>
+      </div>
+      <div class="pwr-detail">
+        <span class="k">Max dsg current</span>
+        <span class="v" id="i-dsg">--- A</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Safety & Isolation -->
+  <div class="card c2">
+    <div class="card-title">Safety &amp; Isolation</div>
+    <div class="safety-row">
+      <span class="safety-lbl">Isolation Resistance</span>
+      <span class="safety-val" id="iso-res">--- kΩ</span>
+    </div>
+    <div class="safety-row">
+      <span class="safety-lbl">HV Path Resistance</span>
+      <span class="safety-val" id="hv-res">--- mΩ</span>
+    </div>
+    <div class="safety-row">
+      <span class="safety-lbl">Pack − Bus Δ Voltage</span>
+      <span class="safety-val" id="v-diff">--- V</span>
+    </div>
+    <div class="safety-row">
+      <span class="safety-lbl">LV Supply</span>
+      <span class="safety-val" id="lv-v">--- V</span>
+    </div>
+  </div>
+
+  <!-- ══════════════════ TRENDS ══════════════════ -->
+  <div class="section-label">Trends (3 min)</div>
+
+  <div class="card chart-card c3">
+    <div class="card-title">Pack Voltage</div>
+    <div class="chart-wrap"><canvas id="ch-voltage"></canvas></div>
+  </div>
+  <div class="card chart-card c2">
+    <div class="card-title">SOC</div>
+    <div class="chart-wrap"><canvas id="ch-soc"></canvas></div>
+  </div>
+  <div class="card chart-card c3">
+    <div class="card-title">Pack Current</div>
+    <div class="chart-wrap"><canvas id="ch-current"></canvas></div>
+  </div>
+  <div class="card chart-card c2">
+    <div class="card-title">Cell Temperature (Min / Mean / Max)</div>
+    <div class="chart-wrap"><canvas id="ch-temp"></canvas></div>
+  </div>
+
+  <!-- ══════════════════ CELL VOLTAGES ══════════════════ -->
+  <div class="section-label">Cell Voltages — 2p36s</div>
+  <div class="card c5">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <div class="card-title" style="margin-bottom:0">Individual Cell Voltages (V) · 36 series groups · 2 parallel strings · 4×18 grid</div>
+      <div style="display:flex;gap:14px;font-size:10px;color:var(--text3)">
+        <span><span style="color:#aeea00">■</span> &lt;20 mV Δ</span>
+        <span><span style="color:#ffc107">■</span> 20–50 mV Δ</span>
+        <span><span style="color:#f44336">■</span> &gt;50 mV Δ</span>
+        <span><span style="color:#2196f3">■</span> min</span>
+        <span><span style="color:#ff9800">■</span> max</span>
+      </div>
+    </div>
+    <div class="cell-map" id="cell-map"></div>
+  </div>
+
+  <!-- ══════════════════ DETAIL ══════════════════ -->
+  <div class="section-label">Detail</div>
+
+  <!-- Module Configuration -->
+  <div class="card c3">
+    <div class="card-title">Module Configuration</div>
+    <div class="detail-row" style="margin-bottom:10px">
+      <span class="detail-k">Configured Modules (PackCount)</span>
+      <span class="detail-v" id="pack-count">---</span>
+    </div>
+    <div style="font-size:9px;font-weight:700;letter-spacing:.8px;color:var(--text3);text-transform:uppercase;margin-bottom:6px">Pack Manager States</div>
+    <div id="module-states" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+  </div>
+
+  <!-- Capacity -->
+  <div class="card">
+    <div class="card-title">Cell Capacity</div>
+    <div class="detail-row"><span class="detail-k">Min</span><span class="detail-v" id="cap-min">--- Ah</span></div>
+    <div class="detail-row"><span class="detail-k">Mean</span><span class="detail-v" id="cap-mean">--- Ah</span></div>
+    <div class="detail-row"><span class="detail-k">Max</span><span class="detail-v" id="cap-max">--- Ah</span></div>
+    <div class="detail-row"><span class="detail-k">Cumulative discharged</span><span class="detail-v" id="cap-dsg">--- Ah</span></div>
+  </div>
+
+  <!-- Environment -->
+  <div class="card">
+    <div class="card-title">Environment</div>
+    <div class="detail-row"><span class="detail-k">Ambient Temperature</span><span class="detail-v" id="env-amb">---</span></div>
+    <div class="detail-row"><span class="detail-k">LV Input Voltage</span><span class="detail-v" id="env-lv">--- V</span></div>
+    <div class="detail-row"><span class="detail-k">Current Sensor Heat</span><span class="detail-v" id="env-cs-heat">--- A</span></div>
+    <div class="detail-row"><span class="detail-k">CS HVDC Out</span><span class="detail-v" id="env-cs-hvdc">--- A</span></div>
+  </div>
+
+</main>
+
+<script>
+// ═══════════════════════════════════════════════════
+// Config
+// ═══════════════════════════════════════════════════
+const WS_URL      = 'ws://localhost:8765';
+const MAX_PTS     = 180;   // 3 minutes at 1 Hz
+const GAUGE_R     = 54;
+const GAUGE_C     = 2 * Math.PI * GAUGE_R;  // 339.29
+const GAUGE_ARC   = GAUGE_C * 0.75;          // 254.47
+
+// ═══════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════
+let state = {};
+let hist = { v:[], i:[], soc:[], tMin:[], tMean:[], tMax:[] };
+let ws = null, simTimer = null, simT = 0;
+
+// ═══════════════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════════════
+const $ = id => document.getElementById(id);
+const set = (id, v) => { const el=$(id); if(el) el.textContent = v; };
+const setH = (id, v) => { const el=$(id); if(el) el.innerHTML = v; };
+const clr = (id, c) => { const el=$(id); if(el) el.style.color = c; };
+const fmt = (v, d=1) => (v == null || isNaN(v)) ? '---' : (+v).toFixed(d);
+const fmtTemp = (c, d=1) => (c == null || isNaN(c)) ? '---' : `${(+c).toFixed(d)} °C <span style="font-size:.75em;opacity:.7">${(+c * 9/5 + 32).toFixed(d)} °F</span>`;
+
+function socColor(v)  { return v>30 ? '#00e676' : v>15 ? '#ffc107' : '#f44336'; }
+function sohColor(v)  { return v>80 ? '#00e676' : v>60 ? '#ffc107' : '#f44336'; }
+function tempColor(v) { return v<35 ? '#00e676' : v<45 ? '#ffc107' : v<55 ? '#ff9800' : '#f44336'; }
+function isoColor(v)  { return v>500 ? '#00e676' : v>100 ? '#ffc107' : '#f44336'; }
+function vDiffColor(v){ return v<5 ? '#00e676' : v<20 ? '#ffc107' : '#f44336'; }
+function cvDeltaColor(mv){ return mv<20 ? '#00e676' : mv<50 ? '#ffc107' : '#f44336'; }
+
+// ═══════════════════════════════════════════════════
+// Gauge
+// ═══════════════════════════════════════════════════
+function setGauge(arcId, valId, value, min, max, color) {
+  const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const fill = GAUGE_ARC * pct;
+  const arc = $( arcId);
+  if (arc) {
+    arc.setAttribute('stroke-dasharray', `${fill.toFixed(1)} ${(GAUGE_C - fill).toFixed(1)}`);
+    arc.setAttribute('stroke', color);
+  }
+  set(valId, fmt(value, 0));
+}
+
+// ═══════════════════════════════════════════════════
+// UI Update
+// ═══════════════════════════════════════════════════
+function updateUI() {
+  const s = state;
+
+  // Mode badge
+  const badge = $('mode-badge');
+  const I = s.PackCurrent ?? 0;
+  if (badge) {
+    if      (I >  5) { badge.textContent='CHARGING';    badge.className='badge badge-charging'; }
+    else if (I < -5) { badge.textContent='DISCHARGING'; badge.className='badge badge-discharging'; }
+    else             { badge.textContent='IDLE';         badge.className='badge badge-idle'; }
+  }
+
+  // SOC / SOH gauges
+  const soc = s.SocMean ?? 0;
+  const soh = s.SOH ?? 0;
+  setGauge('soc-arc', 'soc-val', soc, 0, 100, socColor(soc));
+  setGauge('soh-arc', 'soh-val', soh, 0, 100, sohColor(soh));
+  set('soc-range', `Min: ${fmt(s.SocMin,1)}% / Max: ${fmt(s.SocMax,1)}%`);
+
+  // Pack V / I / P
+  const P = ((s.PackVoltage??0) * (s.PackCurrent??0) / 1000);
+  set('pack-v',   fmt(s.PackVoltage, 1));
+  set('bus-v',    fmt(s.BusVoltage,  1));
+  set('target-v', fmt(s.PackChargeTargetVoltage, 0));
+  set('pack-i',   fmt(s.PackCurrent, 1));
+  set('i-dir',    I>5 ? '↑ Charging' : I<-5 ? '↓ Discharging' : '— Idle');
+  set('pack-p',   fmt(Math.abs(P), 1));
+  set('p-dir',    P>0 ? 'Charging power' : P<-0.1 ? 'Discharging power' : 'No power flow');
+
+  // Cell voltages
+  const cvMin  = s.CellVoltMin  ?? 0;
+  const cvMean = s.CellVoltMean ?? 0;
+  const cvMax  = s.CellVoltMax  ?? 0;
+  const cvDeltaMv = (cvMax - cvMin) * 1000;
+  set('cv-min',   fmt(cvMin,  3) + ' V');
+  set('cv-mean',  fmt(cvMean, 3) + ' V');
+  set('cv-max',   fmt(cvMax,  3) + ' V');
+  set('cv-delta', fmt(cvDeltaMv, 1));
+  set('cv-tot',   fmt(s.CellVoltTot, 1));
+  clr('cv-delta', cvDeltaColor(cvDeltaMv));
+  const cvBar = $('cv-bar');
+  if (cvBar && cvMin > 1) {
+    const lo = 3.0, hi = 4.25, rng = hi - lo;
+    cvBar.style.left  = Math.max(0, ((cvMin - lo) / rng * 100)).toFixed(1) + '%';
+    cvBar.style.right = Math.max(0, ((hi - cvMax) / rng * 100)).toFixed(1) + '%';
+    cvBar.style.background = cvDeltaColor(cvDeltaMv);
+  }
+
+  // Cell temps
+  const ctMin  = s.CellTempMin  ?? 0;
+  const ctMean = s.CellTempMean ?? 0;
+  const ctMax  = s.CellTempMax  ?? 0;
+  setH('ct-min',  fmtTemp(ctMin,  1));
+  setH('ct-mean', fmtTemp(ctMean, 1));
+  setH('ct-max',  fmtTemp(ctMax,  1));
+  setH('ct-delta', fmt(ctMax - ctMin, 1) + ' °C <span style="font-size:.75em;opacity:.7">' + fmt((ctMax - ctMin) * 9/5, 1) + ' °F</span>');
+  setH('ambient', fmtTemp(s.AmbientTemp, 1));
+  const ctBar = $('ct-bar');
+  if (ctBar) {
+    const lo=-10, hi=60, rng=hi-lo;
+    ctBar.style.left  = Math.max(0,((ctMin-lo)/rng*100)).toFixed(1)+'%';
+    ctBar.style.right = Math.max(0,((hi-ctMax)/rng*100)).toFixed(1)+'%';
+    ctBar.style.background = tempColor(ctMax);
+  }
+
+  // Power limits (max 500 kW)
+  const MAX_PWR = 500;
+  const pChg = s.AllowedPowerCharge    ?? 0;
+  const pDsg = s.AllowedPowerDischarge ?? 0;
+  set('p-chg', fmt(pChg, 0) + ' kW');
+  set('p-dsg', fmt(pDsg, 0) + ' kW');
+  set('i-chg', fmt(s.AllowedCurrentCharge,    0) + ' A');
+  set('i-dsg', fmt(s.AllowedCurrentDischarge, 0) + ' A');
+  const pChgBar = $('p-chg-bar'), pDsgBar = $('p-dsg-bar');
+  if (pChgBar) pChgBar.style.width = Math.min(100, pChg / MAX_PWR * 100).toFixed(1) + '%';
+  if (pDsgBar) pDsgBar.style.width = Math.min(100, pDsg / MAX_PWR * 100).toFixed(1) + '%';
+
+  // Safety
+  const iso  = s.MinIsoRes ?? 0;
+  const vd   = Math.abs((s.PackVoltage??0) - (s.BusVoltage??0));
+  set('iso-res', fmt(iso,0) + ' kΩ');
+  set('hv-res',  fmt(s.PackHvPathResistance, 2) + ' mΩ');
+  set('v-diff',  fmt(vd, 1) + ' V');
+  set('lv-v',    fmt(s.LvInputVoltage, 2) + ' V');
+  clr('iso-res', isoColor(iso));
+  clr('v-diff',  vDiffColor(vd));
+
+  // Capacity
+  set('cap-min',  fmt(s.CapacityMin,  1) + ' Ah');
+  set('cap-mean', fmt(s.CapacityMean, 1) + ' Ah');
+  set('cap-max',  fmt(s.CapacityMax,  1) + ' Ah');
+  set('cap-dsg',  fmt(s.CapacityCumSumDischarged, 0) + ' Ah');
+
+  // Environment
+  setH('env-amb',     fmtTemp(s.AmbientTemp, 1));
+  set('env-lv',      fmt(s.LvInputVoltage, 2)           + ' V');
+  set('env-cs-heat', fmt(s.CurrentSensorHeat, 2)        + ' A');
+  set('env-cs-hvdc', fmt(s.CurrentSensorHvDcdcOut, 2)   + ' A');
+
+  // Firmware version & git hash
+  if (s.FwVersionMajor != null) {
+    const cfg = s.FwConfigNum ? `-c${s.FwConfigNum}` : '';
+    set('fw-version', `v${s.FwVersionMajor}.${s.FwVersionMinor}.${s.FwVersionPatch}${cfg}`);
+  }
+  const hashBytes = [s.GitHash0,s.GitHash1,s.GitHash2,s.GitHash3,s.GitHash4,s.GitHash5,s.GitHash6,s.GitHash7];
+  const hash = hashBytes.filter(b => b != null && b !== 0).map(b => String.fromCharCode(b)).join('');
+  if (hash) set('fw-hash', hash);
+
+  // Module configuration
+  updateModuleConfig(s);
+
+  // Cell voltage grid
+  if (s.cell_voltages) updateCellGrid(s.cell_voltages);
+
+  // History
+  pushHistory(soc, s.PackVoltage, s.PackCurrent, ctMin, ctMean, ctMax);
+  updateCharts();
+}
+
+// ═══════════════════════════════════════════════════
+// History
+// ═══════════════════════════════════════════════════
+function pushHistory(soc, v, i, tMin, tMean, tMax) {
+  hist.soc.push(soc ?? null);
+  hist.v.push(v ?? null);
+  hist.i.push(i ?? null);
+  hist.tMin.push(tMin ?? null);
+  hist.tMean.push(tMean ?? null);
+  hist.tMax.push(tMax ?? null);
+  const keys = ['soc','v','i','tMin','tMean','tMax'];
+  keys.forEach(k => { if (hist[k].length > MAX_PTS) hist[k].shift(); });
+}
+
+function pad(arr) {
+  const out = arr.slice();
+  while (out.length < MAX_PTS) out.unshift(null);
+  return out;
+}
+
+// ═══════════════════════════════════════════════════
+// Charts
+// ═══════════════════════════════════════════════════
+const BASE_OPTS = {
+  animation: false,
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false }, tooltip: { enabled: false } },
+  scales: {
+    x: { display: false },
+    y: {
+      grid:   { color: '#2a2a2a88' },
+      border: { color: '#2a2a2a' },
+      ticks:  { color: '#5fa8d3', font: { size: 9 }, maxTicksLimit: 5 },
+    }
+  },
+  elements: { point: { radius: 0 }, line: { tension: 0.35, borderWidth: 2 } },
+};
+
+function gradFill(ctx, color) {
+  const g = ctx.createLinearGradient(0,0,0,130);
+  g.addColorStop(0, color + '55');
+  g.addColorStop(1, color + '00');
+  return g;
+}
+
+let chV, chI, chSoc, chTemp;
+
+function initCharts() {
+  const labels = Array(MAX_PTS).fill('');
+
+  const ctxV   = $('ch-voltage').getContext('2d');
+  const ctxI   = $('ch-current').getContext('2d');
+  const ctxSoc = $('ch-soc').getContext('2d');
+  const ctxT   = $('ch-temp').getContext('2d');
+
+  const mk = (ctx, color, yUnit) => new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{ data: Array(MAX_PTS).fill(null), borderColor: color,
+        backgroundColor: gradFill(ctx, color), fill: true }]
+    },
+    options: {
+      ...BASE_OPTS,
+      scales: { ...BASE_OPTS.scales,
+        y: { ...BASE_OPTS.scales.y,
+          title: { display: !!yUnit, text: yUnit, color:'#5fa8d388', font:{size:9} } }
+      }
+    }
+  });
+
+  chV   = mk(ctxV,   '#00c8ea', 'V');
+  chI   = mk(ctxI,   '#2196f3', 'A');
+  chSoc = mk(ctxSoc, '#00e676', '%');
+
+  chTemp = new Chart(ctxT, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { data: Array(MAX_PTS).fill(null), borderColor:'#f44336', borderWidth:1.5, pointRadius:0, tension:.35, fill:false, label:'Max' },
+        { data: Array(MAX_PTS).fill(null), borderColor:'#ffc107', borderWidth:2,   pointRadius:0, tension:.35, fill:false, label:'Mean' },
+        { data: Array(MAX_PTS).fill(null), borderColor:'#00c8ea', borderWidth:1.5, pointRadius:0, tension:.35, fill:false, label:'Min' },
+      ]
+    },
+    options: {
+      ...BASE_OPTS,
+      plugins: {
+        legend: {
+          display: true,
+          labels: { color:'#5fa8d3', font:{size:9}, boxWidth:10, padding:6 }
+        }
+      }
+    }
+  });
+}
+
+function updateCharts() {
+  if (!chV) return;
+  chV.data.datasets[0].data    = pad(hist.v);
+  chI.data.datasets[0].data    = pad(hist.i);
+  chSoc.data.datasets[0].data  = pad(hist.soc);
+  chTemp.data.datasets[0].data = pad(hist.tMax);
+  chTemp.data.datasets[1].data = pad(hist.tMean);
+  chTemp.data.datasets[2].data = pad(hist.tMin);
+  chV.update('none');
+  chI.update('none');
+  chSoc.update('none');
+  chTemp.update('none');
+}
+
+// ═══════════════════════════════════════════════════
+// WebSocket
+// ═══════════════════════════════════════════════════
+function connect() {
+  if (ws && ws.readyState < 2) return;
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    stopSim();
+    setConn('live', 'Live CAN');
+  };
+
+  ws.onmessage = e => {
+    try { state = { ...state, ...JSON.parse(e.data) }; updateUI(); }
+    catch (_) {}
+  };
+
+  ws.onclose = () => {
+    ws = null;
+    setConn('sim', 'Simulation');
+    startSim();
+    setTimeout(connect, 3000);
+  };
+
+  ws.onerror = () => ws && ws.close();
+}
+
+// ═══════════════════════════════════════════════════
+// Simulation (no CAN hardware needed)
+// ═══════════════════════════════════════════════════
+function startSim() {
+  if (simTimer) return;
+  simTimer = setInterval(simTick, 200);
+}
+
+function stopSim() {
+  if (!simTimer) return;
+  clearInterval(simTimer);
+  simTimer = null;
+}
+
+function simTick() {
+  simT += 0.2;
+  const t = simT;
+  const cyclePos = (t % 600) / 600;
+  const socBase  = 20 + 60 * cyclePos;
+  const charging = cyclePos < 0.7;
+  const soc      = socBase + 2 * Math.sin(t / 10);
+  const packV    = 580 + socBase * 1.6 + 5 * Math.sin(t / 15);
+  const packI    = charging ? (120 + 20 * Math.sin(t/20)) : (-80 - 30*Math.sin(t/25));
+  const cellV    = packV / 168;
+
+  state = {
+    SocMean: soc,  SocMin: soc - 1.5,  SocMax: soc + 1.5,
+    SOH: 95.2 + 0.5 * Math.sin(t / 1000),
+    PackVoltage: packV,
+    BusVoltage:  packV + (charging ? 2.5 : -1.2) + 0.3*Math.sin(t/7),
+    PackCurrent: packI,
+    PackChargeTargetVoltage: 690,
+    CellVoltMin:  cellV - 0.013 - 0.004*Math.sin(t/40),
+    CellVoltMean: cellV,
+    CellVoltMax:  cellV + 0.016 + 0.004*Math.sin(t/35),
+    CellVoltTot:  packV,
+    CellTempMin:  22 + 4*Math.sin(t/300) + (charging?2:0),
+    CellTempMean: 26 + 6*Math.sin(t/280) + (charging?3:0),
+    CellTempMax:  30 + 7*Math.sin(t/260) + (charging?4:0),
+    AmbientTemp:  21 + Math.sin(t/500),
+    AllowedPowerCharge:    Math.max(0, 280 - Math.max(0,(soc-90)*20)),
+    AllowedPowerDischarge: Math.max(0, 450 - Math.max(0,(20-soc)*15)),
+    AllowedCurrentCharge:    420,
+    AllowedCurrentDischarge: 750,
+    MinIsoRes:           4800 + 200*Math.sin(t/100),
+    PackHvPathResistance: 1.2 + 0.05*Math.sin(t/50),
+    LvInputVoltage:      24.3 + 0.1*Math.sin(t/20),
+    CurrentSensorHeat:    0.5 + 0.1*Math.sin(t/30),
+    CurrentSensorHvDcdcOut: 2.1 + 0.3*Math.sin(t/25),
+    CellDcirMin:  195 - 5*Math.sin(t/200),
+    CellDcirMean: 215 + 5*Math.sin(t/200),
+    CellDcirMax:  240 + 10*Math.sin(t/200),
+    CapacityMin:  278,  CapacityMean: 285,  CapacityMax: 292,
+    CapacityCumSumDischarged: 1247 + t * 0.02,
+    IVT_Result_I:  packI * 1000 + 50*Math.sin(t/5),
+    IVT_Result_U1: packV * 1000,
+    IVT_Result_U2: (packV + 2.0) * 1000,
+    IVT_Result_Wh: 98500 + t * 0.5,
+    IVT_Result_As: 354600 + t * 1.8,
+    FwVersionMajor: 1, FwVersionMinor: 2, FwVersionPatch: 3, FwConfigNum: 0,
+    GitHash0: 97, GitHash1: 49, GitHash2: 98, GitHash3: 50,
+    GitHash4: 99, GitHash5: 51, GitHash6: 100, GitHash7: 0,
+    cell_voltages: Array.from({length: 72}, (_, i) =>
+      parseFloat((cellV + 0.002*Math.sin(t/10 + i*0.31) + 0.001*Math.sin(t/40 + i*0.07)).toFixed(4))),
+  };
+  updateUI();
+}
+
+// ═══════════════════════════════════════════════════
+// Module configuration
+// ═══════════════════════════════════════════════════
+const PM_STATES = {
+  0:  ['UNKNOWN',   '#555555'],
+  1:  ['DEACT REQ', '#ffc107'],
+  2:  ['DEACT FAIL','#f44336'],
+  3:  ['WAIT HV',   '#ffc107'],
+  4:  ['READY',     '#aeea00'],
+  5:  ['CHG REQ',   '#ffc107'],
+  6:  ['CHG FAIL',  '#f44336'],
+  7:  ['CHG OK',    '#aeea00'],
+  8:  ['MAIN REQ',  '#ffc107'],
+  9:  ['MAIN FAIL', '#f44336'],
+  10: ['MAIN OK',   '#aeea00'],
+  11: ['INIT',      '#2196f3'],
+};
+
+function updateModuleConfig(s) {
+  const count = s.PackCount ?? null;
+  set('pack-count', count != null ? count : '---');
+
+  const container = document.getElementById('module-states');
+  if (!container) return;
+
+  const n = count ?? 16;
+  for (let i = 1; i <= 16; i++) {
+    let el = document.getElementById(`module-badge-${i}`);
+    if (!el) {
+      el = document.createElement('div');
+      el.id = `module-badge-${i}`;
+      el.style.cssText = 'padding:5px 10px;border-radius:5px;border:1px solid;font-size:10px;font-weight:700;text-align:center;min-width:70px;transition:background .3s,border-color .3s,color .3s';
+      container.appendChild(el);
+    }
+    el.style.display = i <= n ? '' : 'none';
+    const stateVal = s[`StatePackManager_${i}`] ?? null;
+    const [label, color] = PM_STATES[stateVal] ?? ['---', '#555'];
+    el.style.color       = color;
+    el.style.borderColor = color;
+    el.style.background  = color + '18';
+    el.innerHTML = `<div style="font-size:8px;color:var(--text3);margin-bottom:2px">M${i}</div>${label}`;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// Cell voltage grid (2p36s: cells 0-35 = P1, 36-71 = P2)
+// ═══════════════════════════════════════════════════
+function initCellGrid() {
+  const map = document.getElementById('cell-map');
+  if (!map) return;
+  for (let i = 0; i < 36; i++) map.appendChild(makeCellEl(i));
+}
+
+function makeCellEl(i) {
+  const d = document.createElement('div');
+  d.className = 'cm-cell';
+  d.id = `cell-${i}`;
+  d.title = `Cell ${i}`;
+  d.innerHTML = `<span class="cc-idx">${i}</span><span class="cc-val">---</span><span class="cc-unit">V</span>`;
+  return d;
+}
+
+function updateCellGrid(voltages) {
+  if (!voltages || !voltages.length) return;
+  const valid = voltages.filter(v => v != null);
+  if (!valid.length) return;
+  const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+  const minV = Math.min(...valid);
+  const maxV = Math.max(...valid);
+
+  voltages.forEach((v, i) => {
+    const el = document.getElementById(`cell-${i}`);
+    if (!el) return;
+    const valEl = el.querySelector('.cc-val');
+
+    el.classList.remove('cc-min', 'cc-max');
+    if (v == null) {
+      el.style.borderColor = 'var(--border)';
+      el.style.background  = 'var(--surface2)';
+      valEl.style.color = 'var(--text3)';
+      valEl.textContent = '---';
+      return;
+    }
+
+    const delta = Math.abs(v - mean) * 1000;  // mV deviation
+    let color, bg;
+    if      (delta < 20) { color = '#aeea00'; bg = '#aeea0014'; }
+    else if (delta < 50) { color = '#ffc107'; bg = '#ffc10714'; }
+    else                 { color = '#f44336'; bg = '#f4433614'; }
+
+    el.style.borderColor = color;
+    el.style.background  = bg;
+    valEl.style.color    = color;
+    valEl.textContent    = v.toFixed(3);
+
+    if (v === minV) el.classList.add('cc-min');
+    if (v === maxV) el.classList.add('cc-max');
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// Connection status
+// ═══════════════════════════════════════════════════
+function setConn(type, label) {
+  const dot = $('conn-dot'), txt = $('conn-text');
+  if (dot) { dot.className = 'dot'; if (type !== 'off') dot.classList.add(type); }
+  if (txt)   txt.textContent = label;
+}
+
+function updateClock() {
+  const el = $('ts');
+  if (el) el.textContent = new Date().toLocaleTimeString();
+}
+
+// ═══════════════════════════════════════════════════
+// Boot
+// ═══════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', () => {
+  initCharts();
+  initCellGrid();
+  connect();
+  setInterval(updateClock, 1000);
+  updateClock();
+});
+</script>
+
+</body>
+</html>

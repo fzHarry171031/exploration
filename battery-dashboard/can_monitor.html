@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CAN Monitor — FZ 2026 PDA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #000000;
+  --surface:  #080808;
+  --surface2: #111111;
+  --border:   #2a2a2a;
+  --accent:   #aeea00;
+  --green:    #aeea00;
+  --yellow:   #ffc107;
+  --red:      #f44336;
+  --text:     #f0f0f0;
+  --text2:    #aeea00;
+  --text3:    #808080;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Helvetica Neue', Lexend, system-ui, sans-serif;
+  font-size: 13px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.header-left { display: flex; align-items: center; gap: 12px; }
+.logo { font-size: 17px; font-weight: 700; letter-spacing: -0.5px; color: var(--accent); }
+.logo span { color: var(--text2); font-weight: 400; font-size: 13px; margin-left: 6px; }
+.header-right { display: flex; align-items: center; gap: 16px; }
+.conn-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); }
+.dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 2s infinite; }
+.dot.sim  { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+.ts { font-size: 12px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.nav-link {
+  font-size: 12px; color: var(--text2); text-decoration: none;
+  padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px;
+}
+.nav-link:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Toolbar ── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
+/* Tabs */
+.tabs { display: flex; gap: 4px; }
+.tab {
+  padding: 3px 11px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text2);
+  background: var(--surface2);
+  user-select: none;
+}
+.tab:hover { border-color: var(--text2); }
+.tab.active { border-color: var(--accent); color: var(--accent); background: #1a1a00; }
+.tab-count { font-size: 9px; color: var(--text3); margin-left: 4px; }
+.tab.active .tab-count { color: var(--text2); }
+
+/* Buttons */
+.btn {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn:hover { border-color: var(--text2); }
+.btn.active { border-color: var(--accent); color: var(--accent); }
+
+/* Rate info */
+.rate-info { font-size: 10px; color: var(--text3); white-space: nowrap; }
+
+/* Filter */
+.filter-wrap { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.filter-lbl { font-size: 9px; color: var(--text3); text-transform: uppercase; letter-spacing: 1px; }
+.filter-input {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  padding: 3px 8px;
+  width: 180px;
+  font-family: inherit;
+}
+.filter-input:focus { outline: none; border-color: var(--accent); }
+.filter-input::placeholder { color: var(--text3); }
+
+/* ── Table ── */
+.table-wrap { flex: 1; overflow-y: auto; overflow-x: hidden; }
+
+table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+
+thead th {
+  position: sticky; top: 0; z-index: 10;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  padding: 5px 10px;
+  text-align: left;
+  font-size: 9px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 1px;
+  color: var(--text3);
+}
+
+tbody tr { border-bottom: 1px solid #111; }
+tbody tr:hover { background: #1a1a1a; }
+
+@keyframes flash { from { background: #2a2a00; } to { background: transparent; } }
+tbody tr.new { animation: flash 0.4s ease-out; }
+
+td { padding: 4px 10px; vertical-align: top; font-variant-numeric: tabular-nums; }
+
+.td-time  { width: 72px; color: var(--text3); white-space: nowrap; font-size: 11px; }
+.td-id    { width: 56px; font-weight: 700; color: var(--text2); white-space: nowrap; font-family: 'Courier New', monospace; font-size: 11px; }
+.td-bus   { width: 56px; font-weight: 700; font-size: 10px; letter-spacing: 0.5px; }
+.td-name  { width: 190px; font-weight: 700; color: var(--accent); white-space: nowrap; font-size: 11px; }
+.td-sigs  { color: var(--text2); line-height: 1.6; }
+.td-seq   { width: 48px; text-align: right; color: var(--text3); font-size: 10px; }
+
+.sig-k { color: var(--text3); }
+.sig-v { color: var(--text); font-weight: 600; }
+
+/* ── Empty state ── */
+.empty {
+  display: flex; align-items: center; justify-content: center;
+  height: 160px; color: var(--text3); font-size: 13px;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span class="logo">CAN Monitor <span>· FZ 2026 PDA Commissioning</span></span>
+    <div class="conn-status">
+      <div class="dot" id="conn-dot"></div>
+      <span id="conn-text">Connecting…</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <a class="nav-link" href="dashboard.html">← Dashboard</a>
+    <span class="ts" id="ts">--:--:--</span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="tabs" id="tabs">
+    <div class="tab active" onclick="setActiveBus('ALL')">ALL<span class="tab-count" id="count-ALL">0</span></div>
+  </div>
+  <div class="sep"></div>
+  <button class="btn" id="btn-pause" onclick="togglePause()">Pause</button>
+  <button class="btn" onclick="clearLog()">Clear</button>
+  <span class="rate-info" id="rate-info"></span>
+  <div class="filter-wrap">
+    <span class="filter-lbl">Filter</span>
+    <input class="filter-input" id="filter" type="text" placeholder="message or signal name…">
+  </div>
+</div>
+
+<div class="table-wrap" id="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th class="td-time">Age</th>
+        <th class="td-id">ID</th>
+        <th class="td-bus">Bus</th>
+        <th class="td-name">Message</th>
+        <th class="td-sigs">Signals</th>
+        <th class="td-seq">#</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div class="empty" id="empty">Waiting for CAN data…</div>
+</div>
+
+<script>
+const WS_URL  = 'ws://localhost:8765';
+const MAX_ROWS = 500;
+
+// ── State ──
+let activeBus   = 'ALL';
+let paused      = false;
+let filterText  = '';
+let allEntries  = [];         // full ring buffer (all buses, all time)
+let busStats    = {};         // bus → { count, timestamps[] }
+let knownBuses  = [];
+let ws          = null;
+let rowSeq      = 0;
+
+// ── Bus colors ──
+const PALETTE = ['#00e676','#00c8ea','#ffc107','#ff9800','#e040fb','#64b5f6'];
+const busColor = {};
+let colorIdx = 0;
+function getBusColor(bus) {
+  if (!busColor[bus]) busColor[bus] = PALETTE[colorIdx++ % PALETTE.length];
+  return busColor[bus];
+}
+
+// ── Tab rendering ──
+function ensureBus(bus) {
+  if (knownBuses.includes(bus)) return;
+  knownBuses.push(bus);
+  busStats[bus] = { count: 0, ts: [] };
+  getBusColor(bus);
+  renderTabs();
+}
+
+function renderTabs() {
+  const container = document.getElementById('tabs');
+  const totalAll = Object.values(busStats).reduce((s, b) => s + b.count, 0);
+
+  const allTab = `<div class="tab${activeBus === 'ALL' ? ' active' : ''}" onclick="setActiveBus('ALL')">ALL<span class="tab-count">${fmt(totalAll)}</span></div>`;
+  const busTabs = knownBuses.map(b =>
+    `<div class="tab${activeBus === b ? ' active' : ''}" onclick="setActiveBus('${b}')" style="border-color:${activeBus===b ? busColor[b] : ''}; color:${activeBus===b ? busColor[b] : ''}">
+      ${b}<span class="tab-count">${fmt(busStats[b].count)}</span>
+    </div>`
+  ).join('');
+
+  container.innerHTML = allTab + busTabs;
+}
+
+function fmt(n) { return n < 1000 ? n : (n / 1000).toFixed(1) + 'k'; }
+
+function setActiveBus(bus) {
+  activeBus = bus;
+  renderTabs();
+  rebuildTable();
+}
+
+// ── Adding entries ──
+function addEntries(bus, entries) {
+  ensureBus(bus);
+  const color = getBusColor(bus);
+  const now = Date.now() / 1000;
+
+  for (const e of entries) {
+    busStats[bus].count++;
+    busStats[bus].ts.push(now);
+
+    allEntries.push({ ...e, bus, color });
+  }
+
+  // trim ring buffer
+  if (allEntries.length > MAX_ROWS * 4) allEntries.splice(0, MAX_ROWS);
+
+  if (!paused) appendNewRows(bus, entries, color);
+  renderTabs();
+}
+
+// ── Row visibility ──
+function visible(entry) {
+  if (activeBus !== 'ALL' && entry.bus !== activeBus) return false;
+  if (!filterText) return true;
+  const f = filterText.toLowerCase();
+  return entry.name.toLowerCase().includes(f) ||
+         entry.id.toLowerCase().includes(f) ||
+         Object.keys(entry.signals).some(k => k.toLowerCase().includes(f));
+}
+
+// ── Signal HTML ──
+function sigsHtml(signals) {
+  return Object.entries(signals)
+    .map(([k, v]) => {
+      const val = typeof v === 'number'
+        ? (+v).toFixed(4).replace(/\.?0+$/, '')
+        : String(v);
+      return `<span class="sig-k">${k}:</span> <span class="sig-v">${val}</span>`;
+    })
+    .join('&emsp;');
+}
+
+// ── Age formatting ──
+function fmtAge(ts) {
+  const d = Date.now() / 1000 - ts;
+  if (d < 1)  return (d * 1000).toFixed(0) + ' ms';
+  if (d < 60) return d.toFixed(1) + ' s';
+  return Math.floor(d / 60) + 'm ' + Math.floor(d % 60) + 's';
+}
+
+// ── Append new rows (called on live data) ──
+function appendNewRows(bus, entries, color) {
+  const tbody = document.getElementById('tbody');
+  const wrap  = document.getElementById('table-wrap');
+  const atBottom = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 60;
+  let added = 0;
+
+  for (const raw of entries) {
+    const entry = { ...raw, bus, color };
+    if (!visible(entry)) continue;
+    tbody.appendChild(makeRow(entry));
+    added++;
+  }
+
+  // trim DOM to MAX_ROWS
+  while (tbody.rows.length > MAX_ROWS) tbody.deleteRow(0);
+
+  updateEmpty(tbody.rows.length > 0);
+  if (added > 0 && atBottom) wrap.scrollTop = wrap.scrollHeight;
+}
+
+// ── Full rebuild (tab switch or filter change) ──
+function rebuildTable() {
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  rowSeq = 0;
+
+  const shown = allEntries.filter(visible).slice(-MAX_ROWS);
+  for (const e of shown) tbody.appendChild(makeRow(e));
+  updateEmpty(tbody.rows.length > 0);
+
+  const wrap = document.getElementById('table-wrap');
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+function makeRow(entry) {
+  const tr = document.createElement('tr');
+  tr.className = 'new';
+  tr.dataset.ts = entry.ts;
+  tr.innerHTML =
+    `<td class="td-time">${fmtAge(entry.ts)}</td>` +
+    `<td class="td-id">${entry.id}</td>` +
+    `<td class="td-bus" style="color:${entry.color}">${entry.bus}</td>` +
+    `<td class="td-name">${entry.name}</td>` +
+    `<td class="td-sigs">${sigsHtml(entry.signals)}</td>` +
+    `<td class="td-seq">${++rowSeq}</td>`;
+  return tr;
+}
+
+function updateEmpty(hasRows) {
+  document.getElementById('empty').style.display = hasRows ? 'none' : 'flex';
+}
+
+// ── Refresh ages in DOM every 2 s ──
+function refreshAges() {
+  const tbody = document.getElementById('tbody');
+  for (const tr of tbody.rows) {
+    if (tr.dataset.ts) tr.cells[0].textContent = fmtAge(+tr.dataset.ts);
+  }
+}
+
+// ── Rate display ──
+function updateRates() {
+  const now = Date.now() / 1000;
+  const parts = knownBuses.map(bus => {
+    const s = busStats[bus];
+    s.ts = s.ts.filter(t => now - t < 5);
+    const rate = (s.ts.length / 5).toFixed(1);
+    return `<span style="color:${getBusColor(bus)}">${bus}</span> ${rate} msg/s`;
+  });
+  document.getElementById('rate-info').innerHTML = parts.join(' &nbsp;·&nbsp; ');
+}
+
+// ── Controls ──
+function togglePause() {
+  paused = !paused;
+  const btn = document.getElementById('btn-pause');
+  btn.textContent = paused ? 'Resume' : 'Pause';
+  btn.classList.toggle('active', paused);
+  if (!paused) rebuildTable();
+}
+
+function clearLog() {
+  allEntries = [];
+  knownBuses.forEach(b => { busStats[b].count = 0; busStats[b].ts = []; });
+  rowSeq = 0;
+  document.getElementById('tbody').innerHTML = '';
+  updateEmpty(false);
+  renderTabs();
+}
+
+document.getElementById('filter').addEventListener('input', function () {
+  filterText = this.value.trim();
+  rebuildTable();
+});
+
+// ── WebSocket ──
+function setConn(type, label) {
+  const dot = document.getElementById('conn-dot');
+  const txt = document.getElementById('conn-text');
+  dot.className = 'dot';
+  if (type !== 'off') dot.classList.add(type);
+  txt.textContent = label;
+}
+
+function connect() {
+  if (ws && ws.readyState < 2) return;
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen  = () => setConn('live', 'Live CAN');
+  ws.onclose = () => { ws = null; setConn('sim', 'Simulation'); setTimeout(connect, 3000); };
+  ws.onerror = () => ws && ws.close();
+
+  ws.onmessage = e => {
+    try {
+      const msg = JSON.parse(e.data);
+      if (msg._can_log) {
+        for (const [bus, entries] of Object.entries(msg._can_log)) {
+          addEntries(bus, entries);
+        }
+      }
+    } catch (_) {}
+  };
+}
+
+// ── Clock ──
+function updateClock() {
+  document.getElementById('ts').textContent = new Date().toLocaleTimeString();
+}
+
+// ── Boot ──
+window.addEventListener('DOMContentLoaded', () => {
+  connect();
+  setInterval(updateClock,  1000);
+  setInterval(updateRates,  1000);
+  setInterval(refreshAges,  2000);
+  updateClock();
+});
+</script>
+</body>
+</html>
