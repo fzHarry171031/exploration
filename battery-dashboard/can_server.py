@@ -173,16 +173,23 @@ def _add_log_entry(bus_name: str, frame_id: int, msg_name: str, signals: dict):
 # CSV logger
 # ─────────────────────────────────────────────────────────
 class CsvLogger:
-    def __init__(self, log_dir: pathlib.Path):
+    def __init__(self, log_dir: pathlib.Path, log_every: int = 10):  # CSV write rate: 1-in-N messages per message type
         log_dir.mkdir(parents=True, exist_ok=True)
         ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         self._path = log_dir / f"{ts}.csv"
-        self._file = open(self._path, "w", newline="", buffering=1)
+        self._file = open(self._path, "w", newline="", buffering=65536)
         self._writer = csv.writer(self._file)
         self._writer.writerow(["timestamp", "bus", "msg_id", "msg_name", "signals"])
-        log.info("Logging decoded CAN messages to %s", self._path)
+        self._log_every = log_every
+        self._counters: dict[str, int] = {}
+        log.info("Logging decoded CAN messages to %s (1-in-%d)", self._path, log_every)
 
     def write(self, ts: float, bus_name: str, frame_id: int, msg_name: str, signals: dict):
+        key = f"{bus_name}/{msg_name}"
+        n = self._counters.get(key, 0)
+        self._counters[key] = n + 1
+        if n % self._log_every != 0:
+            return
         self._writer.writerow([
             f"{ts:.6f}",
             bus_name,
