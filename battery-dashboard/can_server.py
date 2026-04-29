@@ -16,6 +16,13 @@ Usage:
   # Multiple buses:
   python can_server.py --bus BMS:pcan_gateway:50000 --bus IVT:pcan_gateway:50001
 
+  # Log decoded messages to CSV:
+  python can_server.py --simulate --log
+  python can_server.py --interface pcan --channel PCAN_USBBUS1 --log
+
+  Log files are written to logs/<YYYY-MM-DD_HH-MM-SS>.csv alongside this script.
+  Each row: timestamp_unix, bus, msg_id, msg_name, signals (compact JSON).
+
 PCAN-Ethernet Gateway DR setup:
   In the gateway web UI (browse to its IP, default 192.168.1.10, login admin/admin):
     Network > CAN      — set Nominal Bit Rate = 500 kbit/s, click Save Settings
@@ -43,6 +50,8 @@ Options:
 import argparse
 import asyncio
 from collections import deque
+import csv
+from datetime import datetime
 import json
 import logging
 import math
@@ -88,6 +97,7 @@ clients: set = set()
 MAX_LOG_PER_BUS = 200
 can_log: dict[str, deque] = {}
 _log_seq: int = 0
+_csv_logger: "CsvLogger | None" = None
 
 # ─────────────────────────────────────────────────────────
 # Simulation bus / message definitions
@@ -145,14 +155,45 @@ def _add_log_entry(bus_name: str, frame_id: int, msg_name: str, signals: dict):
     global _log_seq
     if bus_name not in can_log:
         can_log[bus_name] = deque(maxlen=MAX_LOG_PER_BUS)
+    ts = time.time()
+    sanitized = {k: _sanitize(v) for k, v in signals.items()}
     can_log[bus_name].append({
         "seq":     _log_seq,
-        "ts":      time.time(),
+        "ts":      ts,
         "id":      f"0x{frame_id:03X}",
         "name":    msg_name,
-        "signals": {k: _sanitize(v) for k, v in signals.items()},
+        "signals": sanitized,
     })
     _log_seq += 1
+    if _csv_logger is not None:
+        _csv_logger.write(ts, bus_name, frame_id, msg_name, sanitized)
+
+
+# ─────────────────────────────────────────────────────────
+# CSV logger
+# ─────────────────────────────────────────────────────────
+class CsvLogger:
+    def __init__(self, log_dir: pathlib.Path):
+        log_dir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        self._path = log_dir / f"{ts}.csv"
+        self._file = open(self._path, "w", newline="", buffering=1)
+        self._writer = csv.writer(self._file)
+        self._writer.writerow(["timestamp", "bus", "msg_id", "msg_name", "signals"])
+        log.info("Logging decoded CAN messages to %s", self._path)
+
+    def write(self, ts: float, bus_name: str, frame_id: int, msg_name: str, signals: dict):
+        self._writer.writerow([
+            f"{ts:.6f}",
+            bus_name,
+            f"0x{frame_id:03X}",
+            msg_name,
+            json.dumps(signals, separators=(",", ":")),
+        ])
+
+    def close(self):
+        self._file.close()
+        log.info("CAN log saved: %s", self._path)
 
 
 # ─────────────────────────────────────────────────────────
@@ -467,6 +508,10 @@ async def ws_handler(websocket):
 # Entry point
 # ─────────────────────────────────────────────────────────
 async def main(args):
+    global _csv_logger
+    if args.log:
+        _csv_logger = CsvLogger(_HERE / "logs")
+
     databases = load_databases(args.dbc or [])
 
     # Build bus list from --bus NAME:IFACE:CHAN[:BITRATE], or fall back to --interface/--channel
@@ -495,8 +540,12 @@ async def main(args):
     log.info("WebSocket server listening on ws://localhost:%d", args.port)
     log.info("Open battery-dashboard/dashboard.html in your browser")
 
-    async with websockets.serve(ws_handler, "localhost", args.port):
-        await asyncio.gather(*tasks)
+    try:
+        async with websockets.serve(ws_handler, "localhost", args.port):
+            await asyncio.gather(*tasks)
+    finally:
+        if _csv_logger:
+            _csv_logger.close()
 
 
 if __name__ == "__main__":
@@ -520,4 +569,6 @@ if __name__ == "__main__":
                    help="Use simulated data — no CAN hardware required")
     p.add_argument("--verbose",   action="store_true",
                    help="Log every decoded CAN message")
+    p.add_argument("--log",       action="store_true",
+                   help="Write decoded CAN messages to logs/<timestamp>.csv")
     asyncio.run(main(p.parse_args()))
